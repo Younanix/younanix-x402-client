@@ -27,6 +27,7 @@ npm install younanix-x402-client
 | Quick Scan | https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1/audit-x402/quick |
 | MCP registry server | https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1/mcp-server |
 | MCP Quick Scan instructions | https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1/mcp |
+| payto-check | https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1/payto-check |
 
 The verified directory is published as HTML pages under `/directory/:slug`. This client lists those pages from the sitemap. There is no public directory JSON API.
 
@@ -58,6 +59,34 @@ const instructions = await client.requestQuickScanInstructions({
   url: "https://api.example.com/paid-route",
 });
 ```
+
+## Check payTo before signing
+
+`guardBeforeSign` is a read-only pre-payment check. It extracts the candidate `payTo` from a 402 challenge and asks the public `payto-check` endpoint whether that wallet matches the historical baseline. It does not sign payments and it does not hold wallet keys.
+
+```ts
+import { createYounanixClient, guardBeforeSign } from "younanix-x402-client";
+
+const client = createYounanixClient();
+const quote = await client.quoteAgentQuery({ query: "How to fix N+1 query problems?" });
+
+const guard = await guardBeforeSign(
+  quote.paymentRequired ?? quote.body,
+  "https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1/agent-query",
+  { preferredNetwork: "eip155:8453", method: "POST" },
+);
+
+if (guard.decision === "block") {
+  throw new Error(guard.reason);
+}
+if (guard.decision === "warn") {
+  console.warn(guard.reason);
+}
+
+// Sign with your own x402 client only after this check.
+```
+
+`decision` is `"block"` when `pay_to_drift` is true, `"warn"` when there is no historical baseline yet, and `"proceed"` when the baseline is known and the observed wallet matches. Drift verdicts return a structured result and do not throw.
 
 ## MCP configuration
 
