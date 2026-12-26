@@ -4,6 +4,16 @@
  * Callers pass a payment header produced by their own x402 client.
  */
 
+import {
+  checkPayTo,
+  guardBeforeSign,
+  type GuardBeforeSignOptions,
+  type GuardBeforeSignResult,
+  type PayToCheckOptions,
+  type PayToCheckParams,
+  type PayToCheckResponse,
+} from "./payto.js";
+
 export const SITE_ORIGIN = "https://www.younanix.com";
 export const FUNCTIONS_ORIGIN = "https://bbuaschzvigwmoxekmoo.supabase.co/functions/v1";
 
@@ -24,6 +34,8 @@ export const ENDPOINTS = {
   mcpServer: `${FUNCTIONS_ORIGIN}/mcp-server`,
   /** MCP endpoint documented on /for-sellers for request_quick_scan. */
   mcp: `${FUNCTIONS_ORIGIN}/mcp`,
+  /** Pre-payment payTo wallet-swap / drift check. Verdict only; does not sign. */
+  payToCheck: `${FUNCTIONS_ORIGIN}/payto-check`,
 } as const;
 
 export type JsonObject = Record<string, unknown>;
@@ -283,6 +295,34 @@ export class YounanixClient {
     return this.mcpRpc(endpoint, "tools/call", { name, arguments: args });
   }
 
+  /** Verdict-only payTo baseline check. Does not sign or hold wallet keys. */
+  checkPayTo(
+    params: PayToCheckParams,
+    options: PayToCheckOptions = {},
+  ): Promise<PayToCheckResponse> {
+    return checkPayTo(params, {
+      fetch: options.fetch ?? this.fetchImpl,
+      userAgent: options.userAgent ?? this.userAgent,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * Pre-payment payTo drift guard. Returns proceed / warn / block.
+   * Drift verdicts never throw. Does not sign or hold wallet keys.
+   */
+  guardBeforeSign(
+    challenge: unknown,
+    targetUrl: string,
+    options: GuardBeforeSignOptions = {},
+  ): Promise<GuardBeforeSignResult> {
+    return guardBeforeSign(challenge, targetUrl, {
+      ...options,
+      fetch: options.fetch ?? this.fetchImpl,
+      userAgent: options.userAgent ?? this.userAgent,
+    });
+  }
+
   /** Returns payment instructions for Quick Scan. This MCP tool does not sign or pay. */
   requestQuickScanInstructions(input: {
     url: string;
@@ -327,3 +367,17 @@ export class YounanixClient {
 export function createYounanixClient(options?: ClientOptions): YounanixClient {
   return new YounanixClient(options);
 }
+
+export {
+  extractPayToOptions,
+  checkPayTo,
+  guardBeforeSign,
+} from "./payto.js";
+export type {
+  PayToOption,
+  PayToCheckParams,
+  PayToCheckOptions,
+  PayToCheckResponse,
+  GuardBeforeSignOptions,
+  GuardBeforeSignResult,
+} from "./payto.js";
